@@ -33,6 +33,12 @@ class AxisRepository(
 
     private val snapshotAdapter = moshi.adapter(CatalogSyncSnapshot::class.java)
 
+    private val registryClient = okhttp3.OkHttpClient.Builder()
+        .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
+
+
     suspend fun loadCachedCatalog(expectedOwner: String): CatalogSyncSnapshot? =
         withContext(Dispatchers.IO) {
             if (!cacheFile.exists()) return@withContext null
@@ -53,6 +59,35 @@ class AxisRepository(
         owner: String,
         personalAccessToken: String = "",
     ): SyncResult = withContext(Dispatchers.IO) {
+        // The public registry is only authoritative for the IO Technologies catalog.
+        if (owner.equals("IOTechnologies1995", ignoreCase = true)) {
+            val registry = try {
+                val request = okhttp3.Request.Builder()
+                    .url("https://raw.githubusercontent.com/IOTechnologies1995/AXIS-Registry/main/catalog.json")
+                    .header("Cache-Control", "no-cache")
+                    .build()
+                registryClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) null else {
+                        val body = response.body?.string()
+                        val snapshot = body?.let { snapshotAdapter.fromJson(it) }
+                        snapshot?.takeIf {
+                            it.owner.equals(owner, ignoreCase = true) &&
+                                it.apps.isNotEmpty() && it.apps.any { app -> app.hasAnyApk } &&
+                                System.currentTimeMillis() - it.syncedAtMillis in 0L..7_200_000L
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (registry != null) {
+                runCatching { cacheFile.writeText(snapshotAdapter.toJson(registry)) }
+                return@withContext SyncResult.Success(registry)
+            }
+        }
+
         val authHeader = personalAccessToken.trim()
             .takeIf { it.isNotEmpty() }
             ?.let { "Bearer $it" }
