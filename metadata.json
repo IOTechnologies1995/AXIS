@@ -1,0 +1,6 @@
+{
+  "name": "Axis",
+  "description": "Futuristic cyberpunk app hub and GitHub release catalog for IOTechnologies1995 experimental Android builds.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,140 @@
+<resources>
+    <string name="app_name">Axis</string>
+    <string name="brand_wordmark">AXIS</string>
+    <string name="brand_subtitle">EXPERIMENTAL BUILD HUB</string>
+
+    <!-- Navigation -->
+    <string name="nav_store">Store</string>
+    <string name="nav_experimental">Lab</string>
+    <string name="nav_vault">Vault</string>
+    <string name="nav_settings">Node</string>
+
+    <!-- Actions -->
+    <string name="action_sync">Sync repositories</string>
+    <string name="action_get_apk">DOWNLOAD</string>
+    <string name="action_download_apk">DOWNLOAD &amp; INSTALL</string>
+    <string name="action_install_apk">INSTALL APK</string>
+    <string name="action_install_short">INSTALL</string>
+    <string name="action_cancel_download">Cancel download</string>
+    <string name="action_delete_apk">Delete downloaded APK</string>
+    <string name="action_clear_apks">CLEAR APK FILES</string>
+    <string name="action_configure_install_perm">ALLOW INSTALLS</string>
+    <string name="action_open_repo">VIEW REPO</string>
+    <string name="action_open_release">RELEASE PAGE</string>
+    <string name="action_copy_url">COPY LINK</string>
+    <string name="action_share">SHARE</string>
+    <string name="action_retry">RETRY SYNC</string>
+    <string name="action_back">Navigate back</string>
+    <string name="action_bookmark">Toggle bookmark</string>
+    <string name="action_clear_search">Clear search</string>
+    <string name="action_open_github_profile">OPEN GITHUB</string>
+    <string name="action_save">SAVE</string>
+    <string name="action_cancel">CANCEL</string>
+    <string name="action_reset_default">RESET DEFAULT</string>
+    <string name="action_clear_history">CLEAR LOG</string>
+    <string name="action_clear_cache">PURGE CACHE</string>
+    <string name="action_view_all_repos">SHOW ALL REPOS</string>
+
+    <!-- Store & Search -->
+    <string name="search_placeholder">Search builds, repos, tags…</string>
+    <string name="filter_apk_builds">APK BUILDS</string>
+    <string name="filter_experimental">EXPERIMENTAL</string>
+    <string name="filter_stable">STABLE</string>
+    <string name="filter_all_repos">ALL REPOS</string>
+    <string name="sort_recent">RECENT</string>
+    <string name="sort_downloads">DOWNLOADS</string>
+    <string name="sort_stars">STARS</string>
+    <string name="sort_name">A-Z</string>
+
+    <!-- Hero & Telemetry -->
+    <string name="hero_featured_tag">FEATURED EXPERIMENTAL BUILD</string>
+    <string name="hero_latest_tag">LATEST RELEASE READY</string>
+    <string name="hero_hub_tag">CONNECTED GITHUB NODE</string>
+    <string name="hero_hub_title">IOTechnologies1995</string>
+    <string name="hero_hub_desc">Live repository and APK release index synced directly from GitHub.</string>
+    <string name="metric_repos">REPOS</string>
+    <string name="metric_apks">APK BUILDS</string>
+    <string name="metric_experimental">LAB BUILDS</string>
+    <string name="metric_downloads">PULLS</string>
+
+    <!-- Badges -->
+    <string name="badge_experimental">EXP</string>
+    <string name="badge_stable">STABLE</string>
+    <string name="badge_apk_ready">APK</string>
+    <string name="badge_source_only">SOURCE</string>
+    <string name="badge_new">NEW</string>
+    <string name="badge_archived">ARCHIVED</string>
+
+    <!-- Detail Screen -->
+    <string name="detail_latest_build">LATEST DOWNLOADABLE BUILD</string>
+    <string name="detail_apk_assets">APK PACKAGES</string>
+    <string name="detail_changelog">RELEASE NOTES</string>
+    <string name="detail_no_changelog">No release notes provided for this build.</string>
+    <string name="detail_build_archive">BUILD ARCHIVE</string>
+    <string name="detail_no_apk_title">No APK Release Published Yet</string>
+    <string name="detail_no_apk_desc">This repository does not currently include an .apk asset in its GitHub Releases. You can inspect the repository source or releases page directly on GitHub.</string>
+    <string name="detail_about_repo">REPOSITORY TELEMETRY</string>
+    <string name="detail_no_description">No repository description provided on GitHub.</string>
+    <string name="detail_handoff_hint">APKs download directly inside AXIS and launch the Android system installer upon completion.</string>
+
+    <!-- Lab Screen -->
+    <string name="lab_title">EXPERIMENTAL LAB</string>
+    <string name="lab_subtitle">Pre-releases and bleeding-edge experimental APK builds</string>
+    <string name="lab_empty_title">No Experimental APKs Found</string>
+    <string name="lab_empty_desc">When a repository publishes a GitHub Pre-release containing an .apk asset, it appears here automatically for quick testing.</string>
+
+    <!-- Vault Screen -->
+    <string name="vault_title">BUILD VAULT</string>
+    <string name="vault_tab_bookmarks">BOOKMARKED</string>
+    <string name="vault_tab_history">DOWNLOADS</string>
+    <string name="vault_empty_bookmarks_title">No Bookmarked Builds</string>
+    <string name="vault_empty_bookmarks_desc">Pin favorite repositories from the Store to track their newest experimental releases here.</string>
+    <string name="vault_empty_history_title">No Downloaded APKs Yet</string>
+    <string name="vault_empty_history_desc">APKs you download through AXIS are stored here so you can install or re-download them anytime.</string>
+
+    <!-- Settings / Node Screen -->
+    <string name="settings_title">NODE CONFIGURATION</string>
+    <string name="settings_source_section">GITHUB SOURCE NODE</string>
+    <string name="settings_owner_label">Target GitHub Handle</string>
+    <string name="settings_token_section">API ACCESS TOKEN (OPTIONAL)</string>
+    <string name="settings_token_desc">Public GitHub API allows 60 requests/hour. Add a personal read-only token locally to raise the limit to 5,000 requests/hour.</string>
+    <string name="settings_token_placeholder">ghp_xxxxxxxxxxxxxxxxxxxx</string>
+    <string name="settings_token_configured">Token active (stored locally)</string>
+    <string name="settings_token_not_set">Public unauthenticated mode</string>
+    <string name="settings_telemetry_section">SYNC TELEMETRY</string>
+    <string name="settings_rate_limit">API Quota Remaining</string>
+    <string name="settings_last_sync">Last Repository Sync</string>
+    <string name="settings_delivery_section">DIRECT APK INSTALLER</string>
+    <string name="settings_delivery_desc">AXIS downloads GitHub release APKs directly in-app and launches the Android package installer. Enable "Install unknown apps" for Axis so installs open seamlessly.</string>
+    <string name="settings_install_perm_label">Install Unknown Apps</string>
+    <string name="settings_install_perm_granted">GRANTED</string>
+    <string name="settings_install_perm_needed">ACTION NEEDED</string>
+    <string name="settings_apk_storage_label">Downloaded APK Storage</string>
+
+    <!-- Permission Dialog -->
+    <string name="dialog_install_perm_title">Allow App Installs</string>
+    <string name="dialog_install_perm_body">To install downloaded APKs directly from AXIS, enable "Allow from this source" in Android Settings. Once enabled, return to AXIS and installation will resume automatically.</string>
+    <string name="dialog_install_perm_confirm">OPEN SETTINGS</string>
+
+    <!-- Status & Feedback -->
+    <string name="status_syncing">SYNCING GITHUB NODES…</string>
+    <string name="status_offline_cache">Showing cached catalog</string>
+    <string name="status_rate_limited">GitHub API rate limit reached. Add a token in Node settings or retry later.</string>
+    <string name="status_empty_filter_title">No Matching Repositories</string>
+    <string name="status_empty_filter_desc">No repositories matched your current search or channel filter.</string>
+    <string name="snackbar_url_copied">APK download URL copied to clipboard</string>
+    <string name="snackbar_handoff_started">Launching Android package installer…</string>
+    <string name="snackbar_download_cancelled">APK download cancelled</string>
+    <string name="snackbar_apk_deleted">Downloaded APK removed</string>
+    <string name="snackbar_apks_cleared">All downloaded APK files cleared</string>
+    <string name="snackbar_browser_error">No browser or download handler found on device</string>
+    <string name="snackbar_cache_cleared">Local cache purged</string>
+    <string name="snackbar_history_cleared">Download log cleared</string>
+    <string name="snackbar_owner_updated">Source node updated</string>
+    <string name="snackbar_token_saved">GitHub token saved locally</string>
+    <string name="snackbar_token_removed">GitHub token removed</string>
+    <string name="cd_hero_banner">Axis futuristic cyberpunk horizon banner</string>
+    <string name="cd_node_illustration">Axis crystalline module illustration</string>
+    <string name="cd_brand_logo">Axis brand emblem</string>
+    <string name="cd_owner_avatar">Repository owner avatar</string>
+</resources>
