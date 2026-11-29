@@ -3,6 +3,8 @@ package com.example.data
 import android.content.Context
 import com.squareup.moshi.Moshi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -61,7 +63,7 @@ class AxisRepository(
                 authorization = authHeader,
             )
 
-            var latestRateLimit = extractRateLimit(reposResponse.headers())
+            val latestRateLimit = AtomicReference(extractRateLimit(reposResponse.headers()))
 
             if (!reposResponse.isSuccessful) {
                 val code = reposResponse.code()
@@ -75,27 +77,48 @@ class AxisRepository(
                 return@withContext SyncResult.Failure(
                     message = message,
                     isRateLimited = isRateLimited,
-                    rateLimit = latestRateLimit,
+                    rateLimit = latestRateLimit.get(),
                 )
             }
 
             val repos = reposResponse.body().orEmpty()
-            val semaphore = Semaphore(permits = 6)
+            val semaphore = Semaphore(permits = 2)
+            val cached = loadCachedCatalog(owner)?.apps.orEmpty().associateBy { it.repoId }
+            val failure = AtomicReference<SyncResult.Failure?>(null)
 
             val entries = coroutineScope {
                 repos.map { repo ->
                     async {
                         semaphore.withPermit {
-                            val releasesResult = runCatching {
+                            val releasesResult = if (failure.get() != null) null else try {
                                 api.getRepositoryReleases(
                                     owner = repo.owner.login.ifBlank { owner },
                                     repo = repo.name,
                                     authorization = authHeader,
                                 )
-                            }.getOrNull()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                failure.compareAndSet(null, SyncResult.Failure("Release sync failed: ${e.localizedMessage ?: "network error"}. Cached catalog retained."))
+                                null
+                            }
 
                             if (releasesResult != null) {
-                                extractRateLimit(releasesResult.headers())?.let { latestRateLimit = it }
+                                extractRateLimit(releasesResult.headers())?.let { info ->
+                                    latestRateLimit.updateAndGet { old ->
+                                        if (old == null || info.remaining <= old.remaining) info else old
+                                    }
+                                }
+                                if (!releasesResult.isSuccessful) {
+                                    val code = releasesResult.code()
+                                    val limited = code == 429 || (code == 403 && (releasesResult.headers()["X-RateLimit-Remaining"] == "0" || releasesResult.headers()["Retry-After"] != null))
+                                    failure.compareAndSet(null, SyncResult.Failure(
+                                        message = if (limited) "GitHub release rate limit reached. Add a token in Node settings or retry after reset. Cached catalog retained."
+                                            else "GitHub release request failed ($code). Cached catalog retained.",
+                                        isRateLimited = limited,
+                                        rateLimit = latestRateLimit.get(),
+                                    ))
+                                }
                             }
 
                             val releaseDtos = if (releasesResult?.isSuccessful == true) {
@@ -150,12 +173,14 @@ class AxisRepository(
                                 updatedAt = repo.pushedAt ?: repo.updatedAt,
                                 topics = repo.topics,
                                 isArchived = repo.archived,
-                                releases = domainReleases,
+                                releases = if (releasesResult?.isSuccessful == true) domainReleases else cached[repo.id]?.releases.orEmpty(),
                             )
                         }
                     }
                 }.awaitAll()
             }
+
+            failure.get()?.let { return@withContext it }
 
             // Sort APK-bearing repositories first, then most recently updated
             val ordered = entries.sortedWith(
@@ -167,7 +192,7 @@ class AxisRepository(
                 owner = owner,
                 syncedAtMillis = System.currentTimeMillis(),
                 apps = ordered,
-                rateLimit = latestRateLimit ?: ApiRateLimitInfo(),
+                rateLimit = latestRateLimit.get() ?: ApiRateLimitInfo(),
             )
 
             runCatching {
@@ -175,6 +200,8 @@ class AxisRepository(
             }
 
             SyncResult.Success(snapshot)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: IOException) {
             SyncResult.Failure(
                 message = "Network unavailable. Check your connection and retry sync.",
