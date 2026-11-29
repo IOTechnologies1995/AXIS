@@ -141,3 +141,12 @@ data class HandoffRecord(
     val isPrerelease: Boolean,
     val timestampMillis: Long,
 )
+
+@JsonClass(generateAdapter = true)
+data class RepoPackageLink(
+    val repoName: String,
+    val packageName: String,
+    val lastInstalledTag: String = "",
+    val lastInstalledVersionCode: Long = 0L,
+    val lastInstalledVersionName: String = "",
+)

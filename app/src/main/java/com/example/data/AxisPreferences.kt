@@ -20,6 +20,7 @@ data class AxisSettingsSnapshot(
     val bookmarkedRepos: Set<String> = emptySet(),
     val seenTags: Map<String, String> = emptyMap(),
     val handoffHistory: List<HandoffRecord> = emptyList(),
+    val repoPackageLinks: Map<String, RepoPackageLink> = emptyMap(),
 )
 
 class AxisPreferences(
@@ -31,6 +32,9 @@ class AxisPreferences(
     )
     private val seenMapAdapter = moshi.adapter<Map<String, String>>(
         Types.newParameterizedType(Map::class.java, String::class.java, String::class.java)
+    )
+    private val packageLinksAdapter = moshi.adapter<Map<String, RepoPackageLink>>(
+        Types.newParameterizedType(Map::class.java, String::class.java, RepoPackageLink::class.java)
     )
 
     val settingsFlow: Flow<AxisSettingsSnapshot> = context.axisDataStore.data.map { prefs ->
@@ -49,12 +53,19 @@ class AxisPreferences(
         } else {
             emptyList()
         }
+        val linksJson = prefs[KEY_PACKAGE_LINKS]
+        val packageLinks = if (!linksJson.isNullOrBlank()) {
+            runCatching { packageLinksAdapter.fromJson(linksJson) }.getOrNull().orEmpty()
+        } else {
+            emptyMap()
+        }
         AxisSettingsSnapshot(
             githubOwner = owner,
             githubToken = token,
             bookmarkedRepos = bookmarks,
             seenTags = seenTags,
             handoffHistory = history,
+            repoPackageLinks = packageLinks,
         )
     }
 
@@ -124,6 +135,32 @@ class AxisPreferences(
         }
     }
 
+    suspend fun saveRepoPackageLink(link: RepoPackageLink) {
+        context.axisDataStore.edit { prefs ->
+            val currentJson = prefs[KEY_PACKAGE_LINKS]
+            val current = if (!currentJson.isNullOrBlank()) {
+                runCatching { packageLinksAdapter.fromJson(currentJson) }.getOrNull().orEmpty().toMutableMap()
+            } else {
+                mutableMapOf()
+            }
+            current[link.repoName] = link
+            prefs[KEY_PACKAGE_LINKS] = packageLinksAdapter.toJson(current)
+        }
+    }
+
+    suspend fun removeRepoPackageLink(repoName: String) {
+        context.axisDataStore.edit { prefs ->
+            val currentJson = prefs[KEY_PACKAGE_LINKS]
+            val current = if (!currentJson.isNullOrBlank()) {
+                runCatching { packageLinksAdapter.fromJson(currentJson) }.getOrNull().orEmpty().toMutableMap()
+            } else {
+                mutableMapOf()
+            }
+            current.remove(repoName)
+            prefs[KEY_PACKAGE_LINKS] = packageLinksAdapter.toJson(current)
+        }
+    }
+
     companion object {
         const val DEFAULT_GITHUB_OWNER = "IOTechnologies1995"
         private val KEY_GITHUB_OWNER = stringPreferencesKey("github_owner")
@@ -131,5 +168,6 @@ class AxisPreferences(
         private val KEY_BOOKMARKS = stringSetPreferencesKey("bookmarked_repos")
         private val KEY_SEEN_TAGS = stringPreferencesKey("seen_release_tags")
         private val KEY_HANDOFF_HISTORY = stringPreferencesKey("handoff_history")
+        private val KEY_PACKAGE_LINKS = stringPreferencesKey("repo_package_links")
     }
 }

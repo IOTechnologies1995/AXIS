@@ -5,10 +5,14 @@ import com.example.data.ApkDownloadState
 import com.example.data.AxisAppEntry
 import com.example.data.AxisPreferences
 import com.example.data.HandoffRecord
+import com.example.data.InstalledAppInfo
+import com.example.data.InstalledAppStatus
+import com.example.data.RepoPackageLink
 
 enum class CatalogFilter {
     ALL_REPOS,
     APK_READY,
+    UPDATES,
     EXPERIMENTAL,
     STABLE,
 }
@@ -31,6 +35,15 @@ sealed interface SyncStatus {
     ) : SyncStatus
 }
 
+data class PendingUpgrade(
+    val repoName: String,
+    val packageName: String,
+    val targetTagName: String,
+    val apkFilePath: String,
+    val assetId: Long,
+    val uninstallLaunched: Boolean = false,
+)
+
 data class AxisUiState(
     val githubOwner: String = AxisPreferences.DEFAULT_GITHUB_OWNER,
     val hasToken: Boolean = false,
@@ -49,18 +62,29 @@ data class AxisUiState(
     val canInstallPackages: Boolean = true,
     val showInstallPermissionDialog: Boolean = false,
     val pendingInstallFilePath: String? = null,
+    val pendingUpgrade: PendingUpgrade? = null,
+    val installedApps: List<InstalledAppInfo> = emptyList(),
+    val repoPackageLinks: Map<String, RepoPackageLink> = emptyMap(),
+    val installedStatusByRepo: Map<String, InstalledAppStatus> = emptyMap(),
     val selectedRepoName: String? = null,
     val snackbarMessage: String? = null,
 ) {
     fun downloadStateFor(assetId: Long): ApkDownloadState =
         downloads[assetId] ?: ApkDownloadState.Idle
+
+    fun installedStatusFor(repoName: String): InstalledAppStatus =
+        installedStatusByRepo[repoName] ?: InstalledAppStatus.NotInstalled
+
     val totalRepoCount: Int get() = apps.size
     val apkReadyCount: Int get() = apps.count { it.hasAnyApk }
     val experimentalCount: Int get() = apps.count { it.hasExperimentalApk }
+    val updatesAvailableCount: Int
+        get() = installedStatusByRepo.values.count { it is InstalledAppStatus.UpdateAvailable }
     val totalApkDownloads: Int get() = apps.sumOf { it.totalApkDownloads }
 
     val featuredApp: AxisAppEntry?
-        get() = apps.firstOrNull { it.hasExperimentalApk }
+        get() = apps.firstOrNull { installedStatusFor(it.name) is InstalledAppStatus.UpdateAvailable }
+            ?: apps.firstOrNull { it.hasExperimentalApk }
             ?: apps.firstOrNull { it.hasAnyApk }
 
     val experimentalApps: List<AxisAppEntry>
@@ -80,6 +104,7 @@ data class AxisUiState(
             val byFilter = when (selectedFilter) {
                 CatalogFilter.ALL_REPOS -> apps
                 CatalogFilter.APK_READY -> apps.filter { it.hasAnyApk }
+                CatalogFilter.UPDATES -> apps.filter { installedStatusFor(it.name) is InstalledAppStatus.UpdateAvailable }
                 CatalogFilter.EXPERIMENTAL -> apps.filter { it.hasExperimentalApk }
                 CatalogFilter.STABLE -> apps.filter { it.hasStableApk }
             }
@@ -100,7 +125,8 @@ data class AxisUiState(
 
             return when (sortMode) {
                 SortMode.RECENT -> bySearch.sortedWith(
-                    compareByDescending<AxisAppEntry> { it.hasAnyApk }
+                    compareByDescending<AxisAppEntry> { installedStatusFor(it.name) is InstalledAppStatus.UpdateAvailable }
+                        .thenByDescending { it.hasAnyApk }
                         .thenByDescending { it.latestApkRelease?.publishedAt ?: it.updatedAt }
                 )
                 SortMode.DOWNLOADS -> bySearch.sortedWith(
@@ -114,6 +140,7 @@ data class AxisUiState(
         }
 
     fun isNewRelease(app: AxisAppEntry): Boolean {
+        if (installedStatusFor(app.name) is InstalledAppStatus.UpdateAvailable) return true
         val latestTag = app.latestApkRelease?.tagName ?: return false
         val seen = seenTags[app.name] ?: return false
         return seen != latestTag

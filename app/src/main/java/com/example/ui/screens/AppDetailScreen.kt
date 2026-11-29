@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,8 +21,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Launch
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
@@ -30,16 +34,24 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.ForkRight
 import androidx.compose.material.icons.filled.InstallMobile
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +68,8 @@ import com.example.data.ApkAsset
 import com.example.data.ApkDownloadState
 import com.example.data.AppRelease
 import com.example.data.AxisAppEntry
+import com.example.data.InstalledAppInfo
+import com.example.data.InstalledAppStatus
 import com.example.ui.components.AppMonogramEmblem
 import com.example.ui.components.CyberBadge
 import com.example.ui.components.CyberEmptyState
@@ -72,10 +86,17 @@ fun AppDetailScreen(
     app: AxisAppEntry?,
     isBookmarked: Boolean,
     showBackButton: Boolean,
+    installedStatus: InstalledAppStatus,
+    installedApps: List<InstalledAppInfo>,
+    hasManualPackageLink: Boolean,
     downloadStateFor: (Long) -> ApkDownloadState,
     onBack: () -> Unit,
     onToggleBookmark: () -> Unit,
     onDownloadApk: (AppRelease, ApkAsset) -> Unit,
+    onUpgradeApk: (AppRelease, ApkAsset) -> Unit,
+    onOpenInstalledApp: (String) -> Unit,
+    onLinkInstalledApp: (String) -> Unit,
+    onUnlinkInstalledApp: () -> Unit,
     onCancelDownload: (Long) -> Unit,
     onDeleteApk: (Long, String) -> Unit,
     onCopyApkUrl: (String) -> Unit,
@@ -99,6 +120,7 @@ fun AppDetailScreen(
         return
     }
 
+    var showLinkDialog by remember { mutableStateOf(false) }
     val latestApkRelease = app.latestApkRelease
     val archiveReleases = app.releases.filter { it.id != latestApkRelease?.id }
 
@@ -254,6 +276,33 @@ fun AppDetailScreen(
             }
         }
 
+        // Installed Status & Upgrade Control Card
+        if (latestApkRelease != null && latestApkRelease.primaryApk != null) {
+            item(key = "installed_status_header") {
+                CyberSectionHeader(
+                    title = stringResource(R.string.detail_installed_section),
+                    trailingText = when (installedStatus) {
+                        is InstalledAppStatus.UpdateAvailable -> "UPDATE READY"
+                        is InstalledAppStatus.UpToDate -> "UP TO DATE"
+                        InstalledAppStatus.NotInstalled -> "NOT INSTALLED"
+                    },
+                )
+            }
+
+            item(key = "installed_status_card") {
+                InstalledStatusUpgradeCard(
+                    installedStatus = installedStatus,
+                    latestRelease = latestApkRelease,
+                    hasManualLink = hasManualPackageLink,
+                    downloadState = downloadStateFor(latestApkRelease.primaryApk!!.id),
+                    onUpgrade = { onUpgradeApk(latestApkRelease, latestApkRelease.primaryApk!!) },
+                    onOpenApp = onOpenInstalledApp,
+                    onOpenLinkPicker = { showLinkDialog = true },
+                    onUnlink = onUnlinkInstalledApp,
+                )
+            }
+        }
+
         // Latest APK Release Section
         if (latestApkRelease != null) {
             item(key = "latest_build_section") {
@@ -266,8 +315,10 @@ fun AppDetailScreen(
             item(key = "latest_build_card") {
                 LatestApkReleaseCard(
                     release = latestApkRelease,
+                    installedStatus = installedStatus,
                     downloadStateFor = downloadStateFor,
                     onDownloadApk = { apk -> onDownloadApk(latestApkRelease, apk) },
+                    onUpgradeApk = { apk -> onUpgradeApk(latestApkRelease, apk) },
                     onCancelDownload = onCancelDownload,
                     onDeleteApk = onDeleteApk,
                     onCopyUrl = onCopyApkUrl,
@@ -383,13 +434,322 @@ fun AppDetailScreen(
             Spacer(modifier = Modifier.height(20.dp))
         }
     }
+
+    if (showLinkDialog) {
+        LinkInstalledAppDialog(
+            installedApps = installedApps,
+            onDismiss = { showLinkDialog = false },
+            onSelectPackage = { pkgName ->
+                showLinkDialog = false
+                onLinkInstalledApp(pkgName)
+            },
+        )
+    }
+}
+
+@Composable
+private fun InstalledStatusUpgradeCard(
+    installedStatus: InstalledAppStatus,
+    latestRelease: AppRelease,
+    hasManualLink: Boolean,
+    downloadState: ApkDownloadState,
+    onUpgrade: () -> Unit,
+    onOpenApp: (String) -> Unit,
+    onOpenLinkPicker: () -> Unit,
+    onUnlink: () -> Unit,
+) {
+    val isDownloading = downloadState is ApkDownloadState.Downloading
+    val canUpgrade = installedStatus is InstalledAppStatus.UpdateAvailable && !isDownloading
+
+    CyberPanelCard(
+        highlighted = installedStatus is InstalledAppStatus.UpdateAvailable,
+        contentPadding = PaddingValues(16.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            when (installedStatus) {
+                is InstalledAppStatus.UpdateAvailable -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = installedStatus.appLabel,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = installedStatus.packageName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        CyberBadge(
+                            label = "${installedStatus.installedVersionName} -> ${latestRelease.tagName}",
+                            isAccent = true,
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.detail_upgrade_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        CyberPrimaryButton(
+                            text = stringResource(R.string.action_upgrade),
+                            icon = Icons.Filled.SystemUpdate,
+                            onClick = onUpgrade,
+                            enabled = canUpgrade,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("detail_upgrade_button"),
+                        )
+                        CyberOutlinedButton(
+                            text = stringResource(R.string.action_open_app),
+                            icon = Icons.AutoMirrored.Filled.Launch,
+                            onClick = { onOpenApp(installedStatus.packageName) },
+                            modifier = Modifier.testTag("detail_open_installed_button"),
+                        )
+                    }
+                }
+
+                is InstalledAppStatus.UpToDate -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Column {
+                                Text(
+                                    text = "${installedStatus.appLabel} (${installedStatus.installedVersionName})",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = installedStatus.packageName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        CyberBadge(label = stringResource(R.string.badge_up_to_date), isAccent = true)
+                    }
+                    Text(
+                        text = stringResource(R.string.detail_up_to_date_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        CyberPrimaryButton(
+                            text = stringResource(R.string.action_upgrade),
+                            icon = Icons.Filled.SystemUpdate,
+                            onClick = {},
+                            enabled = false,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("detail_upgrade_button"),
+                        )
+                        CyberOutlinedButton(
+                            text = stringResource(R.string.action_open_app),
+                            icon = Icons.AutoMirrored.Filled.Launch,
+                            onClick = { onOpenApp(installedStatus.packageName) },
+                            modifier = Modifier.testTag("detail_open_installed_button"),
+                        )
+                    }
+                }
+
+                InstalledAppStatus.NotInstalled -> {
+                    Text(
+                        text = stringResource(R.string.detail_link_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        CyberPrimaryButton(
+                            text = stringResource(R.string.action_upgrade),
+                            icon = Icons.Filled.SystemUpdate,
+                            onClick = {},
+                            enabled = false,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("detail_upgrade_button"),
+                        )
+                        CyberOutlinedButton(
+                            text = stringResource(R.string.action_link_installed_app),
+                            icon = Icons.Filled.Link,
+                            onClick = onOpenLinkPicker,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("detail_link_app_button"),
+                        )
+                    }
+                }
+            }
+
+            if (hasManualLink && installedStatus !is InstalledAppStatus.NotInstalled) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(
+                        onClick = onUnlink,
+                        modifier = Modifier.testTag("detail_unlink_app_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.LinkOff,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text(
+                            text = stringResource(R.string.action_unlink_app),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LinkInstalledAppDialog(
+    installedApps: List<InstalledAppInfo>,
+    onDismiss: () -> Unit,
+    onSelectPackage: (String) -> Unit,
+) {
+    var filterQuery by remember { mutableStateOf("") }
+    val filtered = remember(installedApps, filterQuery) {
+        val q = filterQuery.trim()
+        if (q.isEmpty()) installedApps else installedApps.filter {
+            it.appLabel.contains(q, ignoreCase = true) ||
+                it.packageName.contains(q, ignoreCase = true)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = CutCornerShape(topStart = 16.dp, bottomEnd = 16.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                text = stringResource(R.string.dialog_link_app_title),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedTextField(
+                    value = filterQuery,
+                    onValueChange = { filterQuery = it },
+                    singleLine = true,
+                    placeholder = { Text("Filter installed apps…") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    shape = CutCornerShape(topStart = 8.dp, bottomEnd = 8.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 280.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(items = filtered, key = { it.packageName }) { appInfo ->
+                        Surface(
+                            shape = CutCornerShape(topStart = 8.dp, bottomEnd = 8.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelectPackage(appInfo.packageName) },
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = appInfo.appLabel,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "${appInfo.packageName}  •  v${appInfo.versionName.ifBlank { appInfo.versionCode.toString() }}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = stringResource(R.string.action_cancel),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+    )
 }
 
 @Composable
 private fun LatestApkReleaseCard(
     release: AppRelease,
+    installedStatus: InstalledAppStatus,
     downloadStateFor: (Long) -> ApkDownloadState,
     onDownloadApk: (ApkAsset) -> Unit,
+    onUpgradeApk: (ApkAsset) -> Unit,
     onCancelDownload: (Long) -> Unit,
     onDeleteApk: (Long, String) -> Unit,
     onCopyUrl: (String) -> Unit,
@@ -498,8 +858,8 @@ private fun LatestApkReleaseCard(
                                 }
                             }
 
-                            when (downloadState) {
-                                is ApkDownloadState.Downloading -> {
+                            when {
+                                downloadState is ApkDownloadState.Downloading -> {
                                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         LinearProgressIndicator(
                                             progress = { downloadState.progress },
@@ -530,7 +890,30 @@ private fun LatestApkReleaseCard(
                                     }
                                 }
 
-                                is ApkDownloadState.Downloaded -> {
+                                installedStatus is InstalledAppStatus.UpToDate -> {
+                                    CyberPrimaryButton(
+                                        text = stringResource(R.string.badge_up_to_date),
+                                        icon = Icons.Filled.CheckCircle,
+                                        onClick = {},
+                                        enabled = false,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("detail_uptodate_apk_${apk.id}"),
+                                    )
+                                }
+
+                                installedStatus is InstalledAppStatus.UpdateAvailable -> {
+                                    CyberPrimaryButton(
+                                        text = stringResource(R.string.action_upgrade),
+                                        icon = Icons.Filled.SystemUpdate,
+                                        onClick = { onUpgradeApk(apk) },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("detail_upgrade_apk_${apk.id}"),
+                                    )
+                                }
+
+                                downloadState is ApkDownloadState.Downloaded -> {
                                     CyberPrimaryButton(
                                         text = stringResource(R.string.action_install_apk),
                                         icon = Icons.Filled.InstallMobile,

@@ -65,6 +65,7 @@ import com.example.R
 import com.example.data.ApkAsset
 import com.example.data.AppRelease
 import com.example.data.AxisAppEntry
+import com.example.data.InstalledAppStatus
 import com.example.ui.components.CyberGridBackdrop
 import com.example.ui.components.CyberPrimaryButton
 import com.example.ui.screens.AppDetailScreen
@@ -114,9 +115,12 @@ fun AxisAppRoot(
     val downloadCancelledMsg = stringResource(R.string.snackbar_download_cancelled)
     val apkDeletedMsg = stringResource(R.string.snackbar_apk_deleted)
     val apksClearedMsg = stringResource(R.string.snackbar_apks_cleared)
+    val appLinkedMsg = stringResource(R.string.snackbar_app_linked)
+    val appUnlinkedMsg = stringResource(R.string.snackbar_app_unlinked)
+    val openAppErrorMsg = stringResource(R.string.snackbar_open_app_error)
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        viewModel.refreshInstallPermissionStatus()
+        viewModel.onAppResumed()
     }
 
     LaunchedEffect(uiState.snackbarMessage) {
@@ -136,6 +140,14 @@ fun AxisAppRoot(
 
     val handleDownloadOrInstallApk: (AxisAppEntry, AppRelease, ApkAsset) -> Unit = { app, release, asset ->
         viewModel.downloadOrInstallApk(app, release, asset)
+    }
+
+    val handleUpgradeApk: (AxisAppEntry, AppRelease, ApkAsset) -> Unit = { app, release, asset ->
+        viewModel.upgradeApp(app, release, asset)
+    }
+
+    val handleOpenInstalledApp: (String) -> Unit = { packageName ->
+        viewModel.openInstalledApp(packageName, openAppErrorMsg)
     }
 
     val handleCancelDownload: (Long) -> Unit = { assetId ->
@@ -238,6 +250,8 @@ fun AxisAppRoot(
                                     onOpenDetail = handleOpenDetail,
                                     onToggleBookmark = viewModel::toggleBookmark,
                                     onDownloadApk = handleDownloadOrInstallApk,
+                                    onUpgradeApk = handleUpgradeApk,
+                                    onOpenInstalledApp = handleOpenInstalledApp,
                                     onCancelDownload = handleCancelDownload,
                                     onOpenExternalUrl = handleOpenExternalUrl,
                                 )
@@ -251,6 +265,8 @@ fun AxisAppRoot(
                                     onOpenDetail = handleOpenDetail,
                                     onToggleBookmark = viewModel::toggleBookmark,
                                     onDownloadApk = handleDownloadOrInstallApk,
+                                    onUpgradeApk = handleUpgradeApk,
+                                    onOpenInstalledApp = handleOpenInstalledApp,
                                     onCancelDownload = handleCancelDownload,
                                     onOpenExternalUrl = handleOpenExternalUrl,
                                 )
@@ -263,6 +279,8 @@ fun AxisAppRoot(
                                     onOpenDetail = handleOpenDetail,
                                     onToggleBookmark = viewModel::toggleBookmark,
                                     onDownloadApk = handleDownloadOrInstallApk,
+                                    onUpgradeApk = handleUpgradeApk,
+                                    onOpenInstalledApp = handleOpenInstalledApp,
                                     onCancelDownload = handleCancelDownload,
                                     onInstallOrRedownloadRecord = viewModel::installOrRedownloadRecord,
                                     onOpenExternalUrl = handleOpenExternalUrl,
@@ -293,15 +311,30 @@ fun AxisAppRoot(
                             ) { entry ->
                                 val repoName = entry.arguments?.getString("repoName")?.let { Uri.decode(it) }
                                 val app = uiState.apps.firstOrNull { it.name == repoName } ?: uiState.selectedApp
+                                val status = app?.let { uiState.installedStatusFor(it.name) }
+                                    ?: InstalledAppStatus.NotInstalled
                                 AppDetailScreen(
                                     app = app,
                                     isBookmarked = app != null && app.name in uiState.bookmarkedRepos,
                                     showBackButton = true,
+                                    installedStatus = status,
+                                    installedApps = uiState.installedApps,
+                                    hasManualPackageLink = app != null && app.name in uiState.repoPackageLinks,
                                     downloadStateFor = uiState::downloadStateFor,
                                     onBack = { navController.popBackStack() },
                                     onToggleBookmark = { app?.let { viewModel.toggleBookmark(it.name) } },
                                     onDownloadApk = { release, asset ->
                                         app?.let { handleDownloadOrInstallApk(it, release, asset) }
+                                    },
+                                    onUpgradeApk = { release, asset ->
+                                        app?.let { handleUpgradeApk(it, release, asset) }
+                                    },
+                                    onOpenInstalledApp = handleOpenInstalledApp,
+                                    onLinkInstalledApp = { pkgName ->
+                                        app?.let { viewModel.linkRepoToInstalledApp(it.name, pkgName, appLinkedMsg) }
+                                    },
+                                    onUnlinkInstalledApp = {
+                                        app?.let { viewModel.unlinkRepoPackage(it.name, appUnlinkedMsg) }
                                     },
                                     onCancelDownload = handleCancelDownload,
                                     onDeleteApk = handleDeleteApk,
@@ -321,15 +354,30 @@ fun AxisAppRoot(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                         )
                         val selectedApp = uiState.selectedApp
+                        val selectedStatus = selectedApp?.let { uiState.installedStatusFor(it.name) }
+                            ?: InstalledAppStatus.NotInstalled
                         AppDetailScreen(
                             app = selectedApp,
                             isBookmarked = selectedApp != null && selectedApp.name in uiState.bookmarkedRepos,
                             showBackButton = false,
+                            installedStatus = selectedStatus,
+                            installedApps = uiState.installedApps,
+                            hasManualPackageLink = selectedApp != null && selectedApp.name in uiState.repoPackageLinks,
                             downloadStateFor = uiState::downloadStateFor,
                             onBack = {},
                             onToggleBookmark = { selectedApp?.let { viewModel.toggleBookmark(it.name) } },
                             onDownloadApk = { release, asset ->
                                 selectedApp?.let { handleDownloadOrInstallApk(it, release, asset) }
+                            },
+                            onUpgradeApk = { release, asset ->
+                                selectedApp?.let { handleUpgradeApk(it, release, asset) }
+                            },
+                            onOpenInstalledApp = handleOpenInstalledApp,
+                            onLinkInstalledApp = { pkgName ->
+                                selectedApp?.let { viewModel.linkRepoToInstalledApp(it.name, pkgName, appLinkedMsg) }
+                            },
+                            onUnlinkInstalledApp = {
+                                selectedApp?.let { viewModel.unlinkRepoPackage(it.name, appUnlinkedMsg) }
                             },
                             onCancelDownload = handleCancelDownload,
                             onDeleteApk = handleDeleteApk,

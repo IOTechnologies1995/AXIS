@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Launch
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Close
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.InstallMobile
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,6 +39,7 @@ import com.example.data.ApkAsset
 import com.example.data.ApkDownloadState
 import com.example.data.AppRelease
 import com.example.data.AxisAppEntry
+import com.example.data.InstalledAppStatus
 import com.example.util.AxisFormatters
 import kotlin.math.roundToInt
 
@@ -48,10 +51,13 @@ fun AxisAppCard(
     isNewRelease: Boolean,
     isSelected: Boolean = false,
     preferExperimental: Boolean = false,
+    installedStatus: InstalledAppStatus = InstalledAppStatus.NotInstalled,
     downloadStateFor: (Long) -> ApkDownloadState = { ApkDownloadState.Idle },
     onOpenDetail: () -> Unit,
     onToggleBookmark: () -> Unit,
     onDownloadApk: (AppRelease, ApkAsset) -> Unit,
+    onUpgradeApk: (AppRelease, ApkAsset) -> Unit = onDownloadApk,
+    onOpenInstalledApp: (String) -> Unit = {},
     onCancelDownload: (Long) -> Unit = {},
     onOpenRepo: () -> Unit,
     modifier: Modifier = Modifier,
@@ -68,7 +74,7 @@ fun AxisAppCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("app_card_${app.name}"),
-        highlighted = isSelected || app.hasAnyApk,
+        highlighted = isSelected || installedStatus is InstalledAppStatus.UpdateAvailable || app.hasAnyApk,
         onClick = onOpenDetail,
         contentPadding = PaddingValues(16.dp),
     ) {
@@ -103,11 +109,27 @@ fun AxisAppCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        if (isNewRelease) {
-                            CyberBadge(
-                                label = stringResource(R.string.badge_new),
-                                isAccent = true,
-                            )
+                        when (installedStatus) {
+                            is InstalledAppStatus.UpdateAvailable -> {
+                                CyberBadge(
+                                    label = stringResource(R.string.badge_update_available),
+                                    isAccent = true,
+                                )
+                            }
+                            is InstalledAppStatus.UpToDate -> {
+                                CyberBadge(
+                                    label = stringResource(R.string.badge_installed),
+                                    isAccent = true,
+                                )
+                            }
+                            InstalledAppStatus.NotInstalled -> {
+                                if (isNewRelease) {
+                                    CyberBadge(
+                                        label = stringResource(R.string.badge_new),
+                                        isAccent = true,
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -138,7 +160,12 @@ fun AxisAppCard(
                             )
                         }
 
-                        if (app.language.isNotBlank()) {
+                        if (installedStatus is InstalledAppStatus.UpdateAvailable) {
+                            CyberBadge(
+                                label = "v${installedStatus.installedVersionName.removePrefix("v")} -> ${installedStatus.availableTagName}",
+                                isAccent = true,
+                            )
+                        } else if (app.language.isNotBlank()) {
                             CyberBadge(
                                 label = app.language.uppercase(),
                                 isAccent = false,
@@ -215,8 +242,8 @@ fun AxisAppCard(
                 Spacer(modifier = Modifier.width(8.dp))
 
                 if (targetRelease != null && primaryApk != null) {
-                    when (primaryDownloadState) {
-                        is ApkDownloadState.Downloading -> {
+                    when {
+                        primaryDownloadState is ApkDownloadState.Downloading -> {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -239,7 +266,37 @@ fun AxisAppCard(
                             }
                         }
 
-                        is ApkDownloadState.Downloaded -> {
+                        installedStatus is InstalledAppStatus.UpdateAvailable -> {
+                            CyberPrimaryButton(
+                                text = stringResource(R.string.action_upgrade),
+                                icon = Icons.Filled.SystemUpdate,
+                                onClick = { onUpgradeApk(targetRelease, primaryApk) },
+                                enabled = true,
+                                modifier = Modifier.testTag("upgrade_apk_button_${app.name}"),
+                            )
+                        }
+
+                        installedStatus is InstalledAppStatus.UpToDate -> {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                CyberOutlinedButton(
+                                    text = stringResource(R.string.action_open_app),
+                                    icon = Icons.AutoMirrored.Filled.Launch,
+                                    onClick = { onOpenInstalledApp(installedStatus.packageName) },
+                                    modifier = Modifier.testTag("open_installed_button_${app.name}"),
+                                )
+                                CyberPrimaryButton(
+                                    text = stringResource(R.string.action_upgrade),
+                                    onClick = {},
+                                    enabled = false,
+                                    modifier = Modifier.testTag("upgrade_disabled_button_${app.name}"),
+                                )
+                            }
+                        }
+
+                        primaryDownloadState is ApkDownloadState.Downloaded -> {
                             CyberPrimaryButton(
                                 text = stringResource(R.string.action_install_short),
                                 icon = Icons.Filled.InstallMobile,

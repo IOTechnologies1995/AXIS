@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Launch
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.filled.InstallMobile
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -64,6 +66,7 @@ import com.example.data.ApkAsset
 import com.example.data.ApkDownloadState
 import com.example.data.AppRelease
 import com.example.data.AxisAppEntry
+import com.example.data.InstalledAppStatus
 import com.example.ui.components.AxisAppCard
 import com.example.ui.components.CyberBadge
 import com.example.ui.components.CyberEmptyState
@@ -90,6 +93,8 @@ fun StoreScreen(
     onOpenDetail: (AxisAppEntry) -> Unit,
     onToggleBookmark: (String) -> Unit,
     onDownloadApk: (AxisAppEntry, AppRelease, ApkAsset) -> Unit,
+    onUpgradeApk: (AxisAppEntry, AppRelease, ApkAsset) -> Unit,
+    onOpenInstalledApp: (String) -> Unit,
     onCancelDownload: (Long) -> Unit,
     onOpenExternalUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -145,6 +150,10 @@ fun StoreScreen(
                 onDownloadFeatured = { app, release, apk ->
                     onDownloadApk(app, release, apk)
                 },
+                onUpgradeFeatured = { app, release, apk ->
+                    onUpgradeApk(app, release, apk)
+                },
+                onOpenInstalledApp = onOpenInstalledApp,
                 onCancelDownload = onCancelDownload,
                 onOpenFeaturedDetail = { app -> onOpenDetail(app) },
                 onOpenGitHubProfile = {
@@ -183,6 +192,7 @@ fun StoreScreen(
                 title = when (uiState.selectedFilter) {
                     CatalogFilter.ALL_REPOS -> stringResource(R.string.filter_all_repos)
                     CatalogFilter.APK_READY -> stringResource(R.string.filter_apk_builds)
+                    CatalogFilter.UPDATES -> stringResource(R.string.filter_updates)
                     CatalogFilter.EXPERIMENTAL -> stringResource(R.string.filter_experimental)
                     CatalogFilter.STABLE -> stringResource(R.string.filter_stable)
                 },
@@ -231,10 +241,13 @@ fun StoreScreen(
                         isNewRelease = uiState.isNewRelease(app),
                         isSelected = isSplitPane && uiState.selectedRepoName == app.name,
                         preferExperimental = uiState.selectedFilter == CatalogFilter.EXPERIMENTAL,
+                        installedStatus = uiState.installedStatusFor(app.name),
                         downloadStateFor = uiState::downloadStateFor,
                         onOpenDetail = { onOpenDetail(app) },
                         onToggleBookmark = { onToggleBookmark(app.name) },
                         onDownloadApk = { release, asset -> onDownloadApk(app, release, asset) },
+                        onUpgradeApk = { release, asset -> onUpgradeApk(app, release, asset) },
+                        onOpenInstalledApp = onOpenInstalledApp,
                         onCancelDownload = onCancelDownload,
                         onOpenRepo = { onOpenExternalUrl(app.repoUrl) },
                     )
@@ -331,6 +344,8 @@ private fun AxisHudHeader(
 private fun AxisHeroBanner(
     uiState: AxisUiState,
     onDownloadFeatured: (AxisAppEntry, AppRelease, ApkAsset) -> Unit,
+    onUpgradeFeatured: (AxisAppEntry, AppRelease, ApkAsset) -> Unit,
+    onOpenInstalledApp: (String) -> Unit,
     onCancelDownload: (Long) -> Unit,
     onOpenFeaturedDetail: (AxisAppEntry) -> Unit,
     onOpenGitHubProfile: () -> Unit,
@@ -339,6 +354,7 @@ private fun AxisHeroBanner(
     val featuredRelease = featured?.latestExperimentalApkRelease ?: featured?.latestApkRelease
     val featuredApk = featuredRelease?.primaryApk
     val featuredDownloadState = featuredApk?.let { uiState.downloadStateFor(it.id) } ?: ApkDownloadState.Idle
+    val featuredInstalledStatus = featured?.let { uiState.installedStatusFor(it.name) } ?: InstalledAppStatus.NotInstalled
     val shape = CutCornerShape(topStart = 18.dp, bottomEnd = 18.dp, topEnd = 4.dp, bottomStart = 4.dp)
 
     Surface(
@@ -389,10 +405,10 @@ private fun AxisHeroBanner(
             ) {
                 if (featured != null && featuredRelease != null && featuredApk != null) {
                     CyberBadge(
-                        label = if (featuredRelease.isPrerelease) {
-                            stringResource(R.string.hero_featured_tag)
-                        } else {
-                            stringResource(R.string.hero_latest_tag)
+                        label = when {
+                            featuredInstalledStatus is InstalledAppStatus.UpdateAvailable -> "UPGRADE DETECTED"
+                            featuredRelease.isPrerelease -> stringResource(R.string.hero_featured_tag)
+                            else -> stringResource(R.string.hero_latest_tag)
                         },
                         isAccent = true,
                     )
@@ -431,8 +447,8 @@ private fun AxisHeroBanner(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        when (featuredDownloadState) {
-                            is ApkDownloadState.Downloading -> {
+                        when {
+                            featuredDownloadState is ApkDownloadState.Downloading -> {
                                 CyberOutlinedButton(
                                     text = "CANCEL (${(featuredDownloadState.progress * 100f).roundToInt()}%)",
                                     icon = Icons.Filled.Close,
@@ -442,7 +458,25 @@ private fun AxisHeroBanner(
                                 )
                             }
 
-                            is ApkDownloadState.Downloaded -> {
+                            featuredInstalledStatus is InstalledAppStatus.UpdateAvailable -> {
+                                CyberPrimaryButton(
+                                    text = stringResource(R.string.action_upgrade),
+                                    icon = Icons.Filled.SystemUpdate,
+                                    onClick = { onUpgradeFeatured(featured, featuredRelease, featuredApk) },
+                                    modifier = Modifier.testTag("hero_upgrade_button"),
+                                )
+                            }
+
+                            featuredInstalledStatus is InstalledAppStatus.UpToDate -> {
+                                CyberOutlinedButton(
+                                    text = stringResource(R.string.action_open_app),
+                                    icon = Icons.AutoMirrored.Filled.Launch,
+                                    onClick = { onOpenInstalledApp(featuredInstalledStatus.packageName) },
+                                    modifier = Modifier.testTag("hero_open_button"),
+                                )
+                            }
+
+                            featuredDownloadState is ApkDownloadState.Downloaded -> {
                                 CyberPrimaryButton(
                                     text = stringResource(R.string.action_install_apk),
                                     icon = Icons.Filled.InstallMobile,
@@ -677,6 +711,7 @@ private fun ChannelFilterRow(
 ) {
     val filters = listOf(
         Triple(CatalogFilter.ALL_REPOS, stringResource(R.string.filter_all_repos), uiState.totalRepoCount),
+        Triple(CatalogFilter.UPDATES, stringResource(R.string.filter_updates), uiState.updatesAvailableCount),
         Triple(CatalogFilter.APK_READY, stringResource(R.string.filter_apk_builds), uiState.apkReadyCount),
         Triple(CatalogFilter.EXPERIMENTAL, stringResource(R.string.filter_experimental), uiState.experimentalCount),
         Triple(

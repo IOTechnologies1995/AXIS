@@ -40,6 +40,7 @@ import com.example.data.ApkAsset
 import com.example.data.AppRelease
 import com.example.data.AxisAppEntry
 import com.example.data.HandoffRecord
+import com.example.data.InstalledAppStatus
 import com.example.ui.components.AxisAppCard
 import com.example.ui.components.CyberBadge
 import com.example.ui.components.CyberEmptyState
@@ -58,6 +59,8 @@ fun VaultScreen(
     onOpenDetail: (AxisAppEntry) -> Unit,
     onToggleBookmark: (String) -> Unit,
     onDownloadApk: (AxisAppEntry, AppRelease, ApkAsset) -> Unit,
+    onUpgradeApk: (AxisAppEntry, AppRelease, ApkAsset) -> Unit,
+    onOpenInstalledApp: (String) -> Unit,
     onCancelDownload: (Long) -> Unit,
     onInstallOrRedownloadRecord: (HandoffRecord) -> Unit,
     onOpenExternalUrl: (String) -> Unit,
@@ -127,10 +130,13 @@ fun VaultScreen(
                         isBookmarked = true,
                         isNewRelease = uiState.isNewRelease(app),
                         isSelected = isSplitPane && uiState.selectedRepoName == app.name,
+                        installedStatus = uiState.installedStatusFor(app.name),
                         downloadStateFor = uiState::downloadStateFor,
                         onOpenDetail = { onOpenDetail(app) },
                         onToggleBookmark = { onToggleBookmark(app.name) },
                         onDownloadApk = { release, asset -> onDownloadApk(app, release, asset) },
+                        onUpgradeApk = { release, asset -> onUpgradeApk(app, release, asset) },
+                        onOpenInstalledApp = onOpenInstalledApp,
                         onCancelDownload = onCancelDownload,
                         onOpenRepo = { onOpenExternalUrl(app.repoUrl) },
                     )
@@ -170,6 +176,7 @@ fun VaultScreen(
                 ) { record ->
                     HandoffHistoryCard(
                         record = record,
+                        installedStatus = uiState.installedStatusFor(record.repoName),
                         onAction = { onInstallOrRedownloadRecord(record) },
                     )
                 }
@@ -237,12 +244,13 @@ private fun VaultSegmentButton(
 @Composable
 private fun HandoffHistoryCard(
     record: HandoffRecord,
+    installedStatus: InstalledAppStatus,
     onAction: () -> Unit,
 ) {
     val isLocalReady = !record.localFilePath.isNullOrBlank() && File(record.localFilePath).exists()
 
     CyberPanelCard(
-        highlighted = isLocalReady || record.isPrerelease,
+        highlighted = isLocalReady || installedStatus is InstalledAppStatus.UpdateAvailable || record.isPrerelease,
         contentPadding = PaddingValues(14.dp),
     ) {
         Row(
@@ -266,8 +274,13 @@ private fun HandoffHistoryCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     CyberBadge(label = record.tagName, isAccent = true)
-                    if (isLocalReady) {
-                        CyberBadge(label = "READY", isAccent = true)
+                    when {
+                        installedStatus is InstalledAppStatus.UpToDate -> {
+                            CyberBadge(label = stringResource(R.string.badge_installed), isAccent = true)
+                        }
+                        isLocalReady -> {
+                            CyberBadge(label = "READY", isAccent = true)
+                        }
                     }
                 }
                 Text(
@@ -284,18 +297,34 @@ private fun HandoffHistoryCard(
                 )
             }
 
-            if (isLocalReady) {
-                CyberPrimaryButton(
-                    text = stringResource(R.string.action_install_short),
-                    icon = Icons.Filled.InstallMobile,
-                    onClick = onAction,
-                )
-            } else {
-                CyberOutlinedButton(
-                    text = stringResource(R.string.action_get_apk),
-                    icon = Icons.Filled.Download,
-                    onClick = onAction,
-                )
+            when {
+                installedStatus is InstalledAppStatus.UpToDate -> {
+                    CyberPrimaryButton(
+                        text = stringResource(R.string.action_upgrade),
+                        onClick = {},
+                        enabled = false,
+                    )
+                }
+                installedStatus is InstalledAppStatus.UpdateAvailable -> {
+                    CyberPrimaryButton(
+                        text = stringResource(R.string.action_upgrade),
+                        onClick = onAction,
+                    )
+                }
+                isLocalReady -> {
+                    CyberPrimaryButton(
+                        text = stringResource(R.string.action_install_short),
+                        icon = Icons.Filled.InstallMobile,
+                        onClick = onAction,
+                    )
+                }
+                else -> {
+                    CyberOutlinedButton(
+                        text = stringResource(R.string.action_get_apk),
+                        icon = Icons.Filled.Download,
+                        onClick = onAction,
+                    )
+                }
             }
         }
     }

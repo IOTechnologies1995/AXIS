@@ -15,6 +15,10 @@
     <string name="action_download_apk">DOWNLOAD &amp; INSTALL</string>
     <string name="action_install_apk">INSTALL APK</string>
     <string name="action_install_short">INSTALL</string>
+    <string name="action_upgrade">UPGRADE</string>
+    <string name="action_open_app">OPEN</string>
+    <string name="action_link_installed_app">LINK INSTALLED APP</string>
+    <string name="action_unlink_app">UNLINK</string>
     <string name="action_cancel_download">Cancel download</string>
     <string name="action_delete_apk">Delete downloaded APK</string>
     <string name="action_clear_apks">CLEAR APK FILES</string>
@@ -38,6 +42,7 @@
     <!-- Store & Search -->
     <string name="search_placeholder">Search builds, repos, tags…</string>
     <string name="filter_apk_builds">APK BUILDS</string>
+    <string name="filter_updates">UPDATES</string>
     <string name="filter_experimental">EXPERIMENTAL</string>
     <string name="filter_stable">STABLE</string>
     <string name="filter_all_repos">ALL REPOS</string>
@@ -64,6 +69,9 @@
     <string name="badge_source_only">SOURCE</string>
     <string name="badge_new">NEW</string>
     <string name="badge_archived">ARCHIVED</string>
+    <string name="badge_installed">INSTALLED</string>
+    <string name="badge_up_to_date">UP TO DATE</string>
+    <string name="badge_update_available">UPDATE</string>
 
     <!-- Detail Screen -->
     <string name="detail_latest_build">LATEST DOWNLOADABLE BUILD</string>
@@ -132,6 +140,18 @@
     <string name="snackbar_history_cleared">Download log cleared</string>
     <string name="snackbar_owner_updated">Source node updated</string>
     <string name="snackbar_token_saved">GitHub token saved locally</string>
+    <string name="detail_installed_section">INSTALLED APP STATUS</string>
+    <string name="detail_up_to_date_hint">Latest build is already installed on this device. Duplicate download is disabled until a newer version is published.</string>
+    <string name="detail_upgrade_hint">Upgrade uninstalls your current version first and then installs the new release automatically.</string>
+    <string name="detail_link_hint">Already installed this app outside AXIS? Link it so AXIS tracks its version and prevents duplicate downloads.</string>
+    <string name="dialog_link_app_title">Link Installed App</string>
+    <string name="snackbar_already_up_to_date">Latest version is already installed</string>
+    <string name="snackbar_upgrade_uninstalling">Uninstall the current version to install the new release…</string>
+    <string name="snackbar_upgrade_cancelled">Upgrade cancelled — current version is still installed</string>
+    <string name="snackbar_upgrade_installing">Old version removed. Launching installer for new build…</string>
+    <string name="snackbar_app_linked">Linked installed app for version tracking</string>
+    <string name="snackbar_app_unlinked">Removed installed app link</string>
+    <string name="snackbar_open_app_error">Unable to launch this app</string>
     <string name="snackbar_token_removed">GitHub token removed</string>
     <string name="cd_hero_banner">Axis futuristic cyberpunk horizon banner</string>
     <string name="cd_node_illustration">Axis crystalline module illustration</string>
