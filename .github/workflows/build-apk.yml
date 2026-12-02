@@ -34,21 +34,28 @@ jobs:
         env:
           AXIS_KEYSTORE: ${{ secrets.AXIS_KEYSTORE_BASE64 }}
         run: |
-          if [ -n "$AXIS_KEYSTORE" ]; then
-            printf '%s' "$AXIS_KEYSTORE" | base64 --decode > debug.keystore
-          elif [ ! -f debug.keystore ]; then
-            keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=AXIS Experimental"
+          if [ -z "$AXIS_KEYSTORE" ]; then
+            echo "::error::Persistent AXIS signing secret is required; refusing to generate a replacement key."
+            exit 1
           fi
+          umask 077
+          printf '%s' "$AXIS_KEYSTORE" | base64 --decode > debug.keystore
+          keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey >/dev/null
       - name: Compile APK
         run: gradle :app:assembleDebug --no-daemon --no-configuration-cache -Djava.awt.headless=true -Pksp.useKSP2=true
       - name: Prepare download
-        run: cp app/build/outputs/apk/debug/app-debug.apk AXIS.apk
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk AXIS.apk
+          "$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" verify --verbose AXIS.apk
+          sha256sum AXIS.apk > AXIS.apk.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: AXIS-APK
-          path: AXIS.apk
+          path: |
+            AXIS.apk
+            AXIS.apk.sha256
       - name: Publish experimental release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "alpha-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" AXIS.apk --target "$GITHUB_SHA" --title "AXIS Alpha ${GITHUB_RUN_NUMBER}" --prerelease --notes "Experimental debug APK. Without a persistent signing key, subsequent builds may require uninstalling the previous version."
+          gh release create "alpha-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" AXIS.apk AXIS.apk.sha256 --target "$GITHUB_SHA" --title "AXIS Alpha ${GITHUB_RUN_NUMBER}" --prerelease --notes "Experimental debug APK with persistent signing and SHA-256 checksum."
