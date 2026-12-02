@@ -65,7 +65,6 @@ class InstalledAppTracker(
         val apps = mutableListOf<InstalledAppInfo>()
         for (resolve in resolveInfos) {
             val pkgName = resolve.activityInfo?.packageName ?: continue
-            if (pkgName == context.packageName) continue
             if (!seenPackages.add(pkgName)) continue
 
             val pkgInfo = getPackageInfoSafe(pkgName) ?: continue
@@ -149,9 +148,13 @@ class InstalledAppTracker(
             // 1. Saved explicit/learned package link
             // 2. Package name from downloaded APK archive
             // 3. Heuristic match against launchable installed apps
-            val resolvedPackageName = savedLink?.packageName
-                ?: cachedApkInfo?.packageName
-                ?: findMatchingInstalledPackage(repo, installedApps)?.packageName
+            val resolvedPackageName = if (repo.ownerLogin.equals("IOTechnologies1995", true) && repo.name.equals("AXIS", true)) {
+                context.packageName
+            } else {
+                listOfNotNull(savedLink?.packageName, cachedApkInfo?.packageName,
+                    findMatchingInstalledPackage(repo, installedApps)?.packageName)
+                    .firstOrNull { installedByPackage.containsKey(it) || isPackageInstalled(it) }
+            }
 
             val installedInfo = resolvedPackageName?.let { pkg ->
                 installedByPackage[pkg] ?: getInstalledApp(pkg)
@@ -224,14 +227,22 @@ class InstalledAppTracker(
         }
 
         // 3. Semantic version comparison between GitHub release tag and installed versionName
-        val semCompare = compareVersionStrings(latestRelease.tagName, installed.versionName)
+        val semCompare = if (latestRelease.tagName.startsWith("alpha-", ignoreCase = true)) null
+            else compareVersionStrings(latestRelease.tagName, installed.versionName)
         if (semCompare != null) {
             return semCompare > 0
         }
 
         // 4. Fallback: compare against lastInstalledTag if recorded
         if (savedLink != null && savedLink.lastInstalledTag.isNotBlank()) {
-            val tagCompare = compareVersionStrings(latestRelease.tagName, savedLink.lastInstalledTag)
+            val tagCompare = if (latestRelease.tagName.startsWith("alpha-", true) && savedLink.lastInstalledTag.startsWith("alpha-", true)) {
+                val latest = latestRelease.tagName.split('-').drop(1).mapNotNull { it.toLongOrNull() }
+                val previous = savedLink.lastInstalledTag.split('-').drop(1).mapNotNull { it.toLongOrNull() }
+                if (latest.size == 2 && previous.size == 2) {
+                    latest[0].compareTo(previous[0]).takeIf { it != 0 } ?: latest[1].compareTo(previous[1])
+                } else null
+            } else if (latestRelease.tagName.startsWith("alpha-", true)) null
+            else compareVersionStrings(latestRelease.tagName, savedLink.lastInstalledTag)
             if (tagCompare != null) return tagCompare > 0
             return !latestRelease.tagName.equals(savedLink.lastInstalledTag, ignoreCase = true)
         }
@@ -334,7 +345,7 @@ class InstalledAppTracker(
 
         private fun parseVersion(raw: String): ParsedVersion? {
             val trimmed = raw.trim().removePrefix("v").removePrefix("V")
-            val match = Regex("(\\d+(?:\\.\\d+)*)(?:[-_+.]([a-zA-Z0-9._-]+))?").find(trimmed)
+            val match = Regex("(\\d+(?:\\.\\d+)*)(?:[-_+.]([a-zA-Z0-9._-]+))?").matchEntire(trimmed)
                 ?: return null
             val numbers = match.groupValues[1]
                 .split('.')
