@@ -46,7 +46,15 @@ jobs:
       - name: Prepare download
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk AXIS.apk
-          "$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" verify --verbose AXIS.apk
+          set -euo pipefail
+          CERT_REPORT=$("$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" verify --verbose --print-certs AXIS.apk)
+          printf '%s\n' "$CERT_REPORT"
+          EXPECTED="95d0dde15c4a12f6125bcfaecba495d43b9da8fbf0fda642c09090fbbe798b72"
+          ACTUAL=$(printf '%s\n' "$CERT_REPORT" | awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print tolower($NF)}')
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::AXIS APK signing certificate mismatch; publication blocked."
+            exit 1
+          fi
           sha256sum AXIS.apk > AXIS.apk.sha256
       - uses: actions/upload-artifact@v4
         with:
@@ -55,6 +63,7 @@ jobs:
             AXIS.apk
             AXIS.apk.sha256
       - name: Publish experimental release
+        if: ${{ github.event_name == 'workflow_dispatch' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
